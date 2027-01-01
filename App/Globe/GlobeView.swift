@@ -4,6 +4,9 @@ import PrismCore
 
 /// The full-screen globe. Values go in; the coordinator applies only what changed.
 struct GlobeView: UIViewRepresentable {
+    /// Camera distance that fits the whole planet on a portrait iPhone.
+    static let worldDistance: Double = 55_000_000
+
     var events: [GeoEvent] = []
     /// Satellite heat detections. Drawn only when zoomed in, and capped.
     var heat: [GeoEvent] = []
@@ -37,7 +40,7 @@ struct GlobeView: UIViewRepresentable {
         // Face the user's side of the planet without asking for their location.
         let longitude = Double(TimeZone.current.secondsFromGMT()) / 3600 * 15
         map.camera = MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: 10, longitude: min(max(longitude, -179), 179)),
-                                 fromDistance: 30_000_000, pitch: 0, heading: 0)
+                                 fromDistance: GlobeView.worldDistance, pitch: 0, heading: 0)
         return map
     }
 

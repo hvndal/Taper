@@ -53,6 +53,11 @@ struct PrismApp: App {
         await model.load()
         loaded = true
         if let screen { show(screen) }
+        // Open facing the strongest recent earthquake rather than empty ocean.
+        if model.lens == .earth, let strongest = model.events.filter({ $0.kind == .quake })
+            .max(by: { ($0.magnitude ?? 0) < ($1.magnitude ?? 0) }) {
+            model.focus = MapFocus(coordinate: strongest.coordinate, distance: GlobeView.worldDistance)
+        }
         openPendingEvent()
         await Notifications.check(model: model)
     }
@@ -116,7 +121,9 @@ struct PrismApp: App {
         case "paywall": model.route = .paywall
         case "replay": model.route = model.isPro ? .replay : .paywall
         case "summary": model.route = .textSummary
-        case "addplace": model.route = .addPlace(name: "", coordinate: model.viewport.center)
+        case "addplace":
+            let demo = model.isDemo ? model.places.first : nil
+            model.route = .addPlace(name: demo?.name ?? "", coordinate: demo?.coordinate ?? model.viewport.center)
         default: break
         }
     }

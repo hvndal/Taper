@@ -61,14 +61,35 @@ public enum GDACSParser {
 
         return GeoEvent(
             id: "gdacs-\(guid)", source: .gdacs, kind: kind,
-            title: rawTitle.replacingOccurrences(of: ", [unknown]", with: ""),
-            coordinate: coordinate, time: time,
+            title: headline(rawTitle, kind: kind),
+            coordinate: coordinate,
+            // Fire notices carry only a date in `fromdate`, which would read as midnight.
+            time: kind == .wildfire ? FeedDate.rfc822(t["pubDate"]) ?? time : time,
             magnitude: kind == .quake && unit == "m" ? value : nil,
             depthKm: depth,
             acres: kind == .wildfire && unit == "ha" ? value.map { $0 * 2.47105 } : nil,
             windKnots: wind,
             severity: t["gdacs:alertlevel"],
             url: t["link"].flatMap { URL(string: $0) })
+    }
+
+    /// "Green earthquake (Magnitude 6M, ...) in Java, Indonesia 31/12/2026 ..." reads "Earthquake, Java, Indonesia".
+    /// Anything that does not match is shown as published.
+    static func headline(_ raw: String, kind: EventKind) -> String {
+        let cleaned = raw.replacingOccurrences(of: ", [unknown].", with: "")
+            .replacingOccurrences(of: ", [unknown]", with: "")
+        let name: String
+        switch kind {
+        case .quake: name = "Earthquake"
+        case .wildfire: name = "Forest fire"
+        default: return cleaned
+        }
+        guard let start = cleaned.range(of: " in ") else { return cleaned }
+        var place = String(cleaned[start.upperBound...])
+        if let date = place.range(of: " [0-9]{2}/[0-9]{2}/[0-9]{4}.*$", options: .regularExpression) {
+            place.removeSubrange(date)
+        }
+        return place.isEmpty ? cleaned : "\(name), \(place)"
     }
 
     private final class Reader: NSObject, XMLParserDelegate {

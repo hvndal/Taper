@@ -204,7 +204,7 @@ struct EventDetailView: View {
             }
         }
         .mapStyle(.imagery(elevation: .realistic))
-        .frame(height: 300)
+        .frame(height: 232)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Map showing the location at \(Format.coordinate(event.coordinate))"))
     }

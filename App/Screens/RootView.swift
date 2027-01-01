@@ -267,7 +267,7 @@ private struct AtlasView: View {
             IconButton(symbol: "scope", label: "Show the whole globe") {
                 model.selected = nil
                 if model.lens == .sky { skyShowsGlobe = true }
-                model.focus = MapFocus(coordinate: model.viewport.center, distance: 30_000_000)
+                model.focus = MapFocus(coordinate: model.viewport.center, distance: GlobeView.worldDistance)
             }
             .overlay { PulseRing(active: refreshPulse).frame(width: 36, height: 36) }
         }
