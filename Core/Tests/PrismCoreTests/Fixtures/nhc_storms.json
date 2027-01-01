@@ -1,0 +1,5 @@
+{"activeStorms":[
+ {"id":"al052026","binNumber":"AT5","name":"Example","classification":"HU","intensity":"85","pressure":"970","latitude":"25.3N","longitude":"71.0W","latitudeNumeric":25.3,"longitudeNumeric":-71.0,"movementDir":315,"movementSpeed":12,"lastUpdate":"2026-09-10T15:00:00.000Z","publicAdvisory":{"advNum":"12","url":"https://www.nhc.noaa.gov/text/MIATCPAT5.shtml"}},
+ {"id":"ep092026","name":"Sample","classification":"TS","intensity":"45","latitude":"15.0N","longitude":"110.5W","lastUpdate":"2026-09-10T15:00:00Z"},
+ {"id":"ep102026","name":"No Position","classification":"TD","lastUpdate":"2026-09-10T15:00:00Z"}
+]}

@@ -1,0 +1,144 @@
+name: iOS
+
+on:
+  push:
+    branches: ["claude/**", "main"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Core tests
+        run: |
+          set -o pipefail
+          cd Core
+          swift test 2>&1 | tee ../core-test.log
+
+      - name: Generate Xcode project
+        id: generate
+        if: ${{ !cancelled() }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick and prepare a simulator
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          preferred = ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"]
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              match = re.search(r"SimRuntime\.iOS-([0-9-]+)$", runtime)
+              if not match:
+                  continue
+              version = tuple(int(p) for p in match.group(1).split("-"))
+              for d in devices:
+                  if d["name"].startswith("iPhone"):
+                      rank = preferred.index(d["name"]) if d["name"] in preferred else len(preferred)
+                      found.append((version, -rank, d["udid"]))
+          if not found:
+              sys.exit("No available iPhone simulator")
+          print(max(found)[2])
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+
+      - name: Build and test
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          xcodebuild -project Prism.xcodeproj -scheme Prism \
+            -destination "id=$UDID" -derivedDataPath DerivedData \
+            -resultBundlePath Prism.xcresult \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- \
+            build test 2>&1 | tee xcodebuild.log
+
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          [ -d Prism.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path Prism.xcresult --output-path attachments
+          python3 - <<'PY'
+          import json, os, re, shutil
+          os.makedirs("screenshots", exist_ok=True)
+          for test in json.load(open("attachments/manifest.json")):
+              for item in test.get("attachments", []):
+                  source = os.path.join("attachments", item["exportedFileName"])
+                  name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
+                  stem, ext = os.path.splitext(name)
+                  stem = re.sub(r"_\d+_[0-9A-Fa-f-]{36}$", "", stem)
+                  # Only the screenshots the tests named themselves ("01-welcome").
+                  if ext.lower() == ".png" and re.match(r"\d\d-", stem):
+                      shutil.copy(source, os.path.join("screenshots", stem + ".png"))
+          PY
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: warn
+
+      - name: Commit screenshots and Xcode project
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          if ls screenshots/*.png >/dev/null 2>&1; then
+            mkdir -p docs/screenshots
+            for file in screenshots/*.png; do
+              sips --resampleWidth 402 "$file" --out "docs/screenshots/$(basename "$file")" >/dev/null
+            done
+            git add docs/screenshots
+          fi
+          git add Prism.xcodeproj
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update screenshots and Xcode project [skip ci]"
+          git pull --rebase --autostash origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: Compiler errors
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          root = os.getcwd() + "/"
+          seen = []
+          for log in ("core-test.log", "xcodebuild.log"):
+              if not os.path.exists(log):
+                  continue
+              for line in open(log, errors="replace"):
+                  line = line.rstrip()
+                  if re.search(r"(^|\s)(fatal )?error:|\*\* (BUILD|TEST) FAILED|: error -\[", line) and line not in seen:
+                      seen.append(line)
+          print("==== %d error lines ====" % len(seen))
+          for line in seen:
+              print(line)
+          for line in seen:
+              message = line.replace("%", "%25")
+              match = re.match(r"(.+?):(\d+):(?:(\d+):)? (?:fatal )?error:? (.*)", message)
+              if match:
+                  path, row, column, text = match.groups()
+                  where = "file=%s,line=%s" % (path.replace(root, ""), row)
+                  if column:
+                      where += ",col=" + column
+                  print("::error %s::%s" % (where, text))
+              else:
+                  print("::error::" + message)
+          PY
