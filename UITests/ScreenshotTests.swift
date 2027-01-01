@@ -29,6 +29,21 @@ final class ScreenshotTests: XCTestCase {
                 extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
     }
 
+    /// Screenshots alone cannot fail, so this asserts that individual markers are on the map.
+    @MainActor func test19MarkersAreDrawn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "grid", "-onboarded", "YES", "-demo"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 10)
+        let markers = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Strait or canal'"))
+        if markers.count == 0 { print(app.debugDescription) }
+        XCTAssertGreaterThan(markers.count, 0, "no strait markers on the Grid globe")
+        let first = markers.firstMatch
+        print("first marker: \(first.identifier) \(first.frame) \(first.label)")
+        XCTAssertGreaterThan(first.frame.width, 10)
+    }
+
     @MainActor
     private func capture(_ screen: String, as name: String, onboarded: Bool = true, pro: Bool = false,
                          settle: TimeInterval = 4, extra: [String] = []) {

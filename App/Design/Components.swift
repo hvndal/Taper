@@ -502,7 +502,7 @@ struct MarkerShape: Shape {
 }
 
 /// The dot, dash or bar inside some markers.
-private struct MarkerDetail: Shape {
+struct MarkerDetail: Shape {
     let kind: MarkerKind
 
     func path(in rect: CGRect) -> Path {

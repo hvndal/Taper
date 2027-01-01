@@ -238,6 +238,13 @@ struct GlobeView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
+            // Demo runs describe each marker so the UI tests can tell whether it was drawn.
+            if ProcessInfo.processInfo.arguments.contains("-demo") {
+                for case let view as GlobeMarkerView in views {
+                    let size = view.image?.size ?? .zero
+                    view.accessibilityIdentifier = "marker \(Int(size.width))x\(Int(size.height))"
+                }
+            }
             let strong = Set(parent.events.filter(\.isStrong).map(\.id))
             for case let view as GlobeMarkerView in views {
                 guard let pin = view.annotation as? GlobeAnnotation, case .event(let event) = pin.item else { continue }

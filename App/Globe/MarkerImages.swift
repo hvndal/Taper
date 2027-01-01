@@ -25,15 +25,38 @@ enum MarkerImages {
         return magnitude >= 5 ? 18 : 12
     }
 
-    static func image(_ kind: MarkerKind, selected: Bool, size: CGFloat, scale: CGFloat, strong: Bool = false) -> UIImage? {
+    /// Drawn with Core Graphics, like the clusters. Markers sit on satellite imagery, so colors are fixed.
+    static func image(_ kind: MarkerKind, selected: Bool, size: CGFloat, scale: CGFloat, strong: Bool = false) -> UIImage {
         let key = "\(kind)-\(selected)-\(size)-\(scale)-\(strong)"
         if let hit = cache[key] { return hit }
-        // Markers sit on satellite imagery, so they always use the dark palette.
-        let renderer = ImageRenderer(content: Marker(kind: kind, selected: selected, size: size,
-                                                     color: strong ? Theme.signal : Theme.primary)
-            .environment(\.colorScheme, .dark))
-        renderer.scale = scale
-        let image = renderer.uiImage
+        let color = strong
+            ? UIColor(red: 240 / 255, green: 160 / 255, blue: 75 / 255, alpha: 1)
+            : UIColor(red: 246 / 255, green: 247 / 255, blue: 249 / 255, alpha: 1)
+        let ink = UIColor(red: 8 / 255, green: 9 / 255, blue: 11 / 255, alpha: 1)
+        let side = size * 1.6
+        let rect = CGRect(x: (side - size) / 2, y: (side - size) / 2, width: size, height: size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let outline = UIBezierPath(cgPath: MarkerShape(kind: kind).path(in: rect).cgPath)
+            outline.lineWidth = 1.5
+            outline.lineJoinStyle = .round
+            if selected {
+                color.setFill()
+                outline.fill()
+                let halo = UIBezierPath(ovalIn: CGRect(x: 0.5, y: 0.5, width: side - 1, height: side - 1))
+                color.withAlphaComponent(0.6).setStroke()
+                halo.stroke()
+            } else {
+                // A dark backing keeps the outline legible over bright terrain.
+                ink.withAlphaComponent(0.55).setFill()
+                outline.fill()
+            }
+            color.setStroke()
+            outline.stroke()
+            (selected ? ink : color).setFill()
+            UIBezierPath(cgPath: MarkerDetail(kind: kind).path(in: rect).cgPath).fill()
+        }
         cache[key] = image
         return image
     }
