@@ -31,6 +31,8 @@ struct GlobeView: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
         map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
+        if Diagnostics.variant == "hybrid" { map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .realistic) }
+        if Diagnostics.variant == "flat" { map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat) }
         map.overrideUserInterfaceStyle = .dark
         map.showsCompass = false
         map.showsScale = false
@@ -73,6 +75,7 @@ struct GlobeView: UIViewRepresentable {
         init(_ parent: GlobeView) { self.parent = parent }
 
         func apply(to map: MKMapView) {
+            defer { Diagnostics.describe(map) }
             if parent.bottomInset != lastInset {
                 lastInset = parent.bottomInset
                 map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: parent.bottomInset + 4, right: 8)
@@ -149,6 +152,7 @@ struct GlobeView: UIViewRepresentable {
         }
 
         private func syncAnnotations(_ map: MKMapView) {
+            if Diagnostics.variant == "late", map.bounds.width == 0 { return }
             let next = wanted(map)
             var remove: [GlobeAnnotation] = []
             var add: [GlobeAnnotation] = []
@@ -188,6 +192,7 @@ struct GlobeView: UIViewRepresentable {
                 view.accessibilityLabel = "\(cluster.memberAnnotations.count) events close together. Double tap to zoom in."
                 return view
             }
+            if Diagnostics.variant == "plain", annotation is GlobeAnnotation { return MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: nil) }
             guard let pin = annotation as? GlobeAnnotation,
                   let view = mapView.dequeueReusableAnnotationView(withIdentifier: GlobeMarkerView.reuseID,
                                                                    for: pin) as? GlobeMarkerView
@@ -288,6 +293,8 @@ struct GlobeView: UIViewRepresentable {
         // MARK: Region
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            if Diagnostics.variant == "late" { syncAnnotations(mapView) }
+            Diagnostics.describe(mapView)
             if !parent.heat.isEmpty { syncAnnotations(mapView) }
             report(mapView)
         }
@@ -419,5 +426,21 @@ struct GlobeView: UIViewRepresentable {
             }
             return MKOverlayRenderer(overlay: overlay)
         }
+    }
+}
+
+/// Temporary: finds out why marker views are missing on CI.
+@MainActor
+enum Diagnostics {
+    static var variant: String { UserDefaults.standard.string(forKey: "diag") ?? "" }
+
+    static func describe(_ map: MKMapView) {
+        guard ProcessInfo.processInfo.arguments.contains("-demo") else { return }
+        let all = map.annotations
+        let views = all.compactMap { map.view(for: $0) }
+        map.accessibilityIdentifier = "all=\(all.count) views=\(views.count) inRect=\(map.annotations(in: map.visibleMapRect).count) "
+            + "size=\(Int(map.bounds.width))x\(Int(map.bounds.height)) distance=\(Int(map.camera.centerCoordinateDistance)) "
+            + "center=\(Int(map.centerCoordinate.latitude)),\(Int(map.centerCoordinate.longitude)) "
+            + "firstView=\(views.first.map { "\(Int($0.frame.midX)),\(Int($0.frame.midY)) \(Int($0.frame.width)) hidden=\($0.isHidden) alpha=\($0.alpha)" } ?? "none")"
     }
 }
