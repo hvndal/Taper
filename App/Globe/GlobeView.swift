@@ -76,6 +76,7 @@ struct GlobeView: UIViewRepresentable {
 
         func apply(to map: MKMapView) {
             defer { Diagnostics.describe(map) }
+            Diagnostics.run(map)
             if parent.bottomInset != lastInset {
                 lastInset = parent.bottomInset
                 map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: parent.bottomInset + 4, right: 8)
@@ -433,6 +434,32 @@ struct GlobeView: UIViewRepresentable {
 @MainActor
 enum Diagnostics {
     static var variant: String { UserDefaults.standard.string(forKey: "diag") ?? "" }
+
+    private static var started = false
+
+    /// "d55" moves the camera 55,000 km out; "dots55" also draws dots where convert() says the annotations are.
+    static func run(_ map: MKMapView) {
+        guard !started, variant.hasPrefix("d") else { return }
+        started = true
+        let digits = Double(variant.filter(\.isNumber)) ?? 14
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            map.setCamera(MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: 27, longitude: 29),
+                                      fromDistance: digits * 1_000_000, pitch: 0, heading: 0), animated: false)
+            try? await Task.sleep(for: .seconds(4))
+            describe(map)
+            guard variant.hasPrefix("dots") else { return }
+            for annotation in map.annotations {
+                let point = map.convert(annotation.coordinate, toPointTo: map)
+                print("DOT", annotation.title ?? "", point)
+                guard point.x.isFinite, point.y.isFinite, map.bounds.contains(point) else { continue }
+                let dot = UIView(frame: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
+                dot.backgroundColor = .systemRed
+                dot.layer.cornerRadius = 6
+                map.addSubview(dot)
+            }
+        }
+    }
 
     static func describe(_ map: MKMapView) {
         guard ProcessInfo.processInfo.arguments.contains("-demo") else { return }

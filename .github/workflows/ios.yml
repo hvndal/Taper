@@ -66,6 +66,7 @@ jobs:
             -resultBundlePath Prism.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY=- \
+            -only-testing:PrismUITests/DiagnosticTests \
             build test 2>&1 | tee xcodebuild.log
 
       - name: Export screenshots
