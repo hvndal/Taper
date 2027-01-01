@@ -25,6 +25,7 @@
 		4B415AB9949310EB3F8884DA /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10E2FF925752972211BD92 /* BackgroundRefresh.swift */; };
 		4BB8BF28894590D6B1F8157D /* PrismWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E4021221AF14A76562D01009 /* PrismWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4BF280256F4B93E0720CB42F /* demo-kp.json in Resources */ = {isa = PBXBuildFile; fileRef = FC366070CE1AE08B82A4E9D6 /* demo-kp.json */; };
+		4D51675D00B22D218E189813 /* DiagnosticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C100ED71D7944FF8C084B766 /* DiagnosticTests.swift */; };
 		563878776CC4451DB176BA23 /* PulseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B4FA3DEFE10AAA9CA1C78A /* PulseView.swift */; };
 		5BE5CF5C148B6563A8BB4177 /* demo-eonet.json in Resources */ = {isa = PBXBuildFile; fileRef = F74C5D321A0B92AC0FA77F13 /* demo-eonet.json */; };
 		5EA917AF5480F8C34E794B7E /* PrismCore in Frameworks */ = {isa = PBXBuildFile; productRef = 005EE62A2D793E6BBD12B158 /* PrismCore */; };
@@ -145,6 +146,7 @@
 		B1CE70E971B3B95483B8E4B6 /* EarthSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarthSheet.swift; sourceTree = "<group>"; };
 		B3C52ADA94429CAD6DD6E838 /* demo-aurora.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "demo-aurora.json"; sourceTree = "<group>"; };
 		B71BF7ACC8A26D90329B956E /* ChokepointDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChokepointDetailView.swift; sourceTree = "<group>"; };
+		C100ED71D7944FF8C084B766 /* DiagnosticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticTests.swift; sourceTree = "<group>"; };
 		C4115D7B498B51A37C0C1059 /* PrismApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrismApp.swift; sourceTree = "<group>"; };
 		D2F68E2766AAD333BD994363 /* TextSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSummaryView.swift; sourceTree = "<group>"; };
 		D588FFA821F0CB70D988F84E /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -202,6 +204,7 @@
 		103B2EE1138E761D577548E8 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				C100ED71D7944FF8C084B766 /* DiagnosticTests.swift */,
 				DD15A7EAA755CC9ABD886475 /* ScreenshotTests.swift */,
 			);
 			path = UITests;
@@ -539,6 +542,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4D51675D00B22D218E189813 /* DiagnosticTests.swift in Sources */,
 				23E17CC962BD3D0EB63BE001 /* ScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
