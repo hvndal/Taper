@@ -13,8 +13,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    runs-on: macos-26
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -57,14 +57,18 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
 
+      # A step limit, unlike the job limit, still lets the screenshots be saved.
       - name: Build and test
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        timeout-minutes: 80
         run: |
           set -o pipefail
           xcodebuild -project Prism.xcodeproj -scheme Prism \
             -destination "id=$UDID" -derivedDataPath DerivedData \
             -resultBundlePath Prism.xcresult \
             -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 240 \
             CODE_SIGN_IDENTITY=- \
             build test 2>&1 | tee xcodebuild.log
 

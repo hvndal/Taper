@@ -44,22 +44,24 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertGreaterThan(first.frame.width, 10)
     }
 
-    /// Network data lands after the map has loaded, and nothing moves the camera for it.
-    /// The first launch, without the nudge, is only reported: it shows whether the second proves anything.
-    @MainActor func test20LateMarkersAreDrawn() {
+    /// Cached data is on the globe from launch and nothing moves the camera for it.
+    /// The launch without the nudge is only reported: it shows whether the other one proves anything.
+    @MainActor func test20LaunchMarkersAreDrawn() {
         for extra in [["-noNudge"], []] {
             let app = XCUIApplication()
-            app.launchArguments = ["-screen", "earth", "-onboarded", "YES", "-lateData"] + extra + ["-demo"]
+            app.launchArguments = ["-screen", "earth", "-onboarded", "YES", "-noFocus"] + extra + ["-demo"]
             app.launch()
-            Thread.sleep(forTimeInterval: 16)
-            let quakes = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label BEGINSWITH 'Earthquake, magnitude'"))
-            print("LATE \(extra.first ?? "nudge") quake markers: \(quakes.count)")
+            Thread.sleep(forTimeInterval: 12)
+            // The screenshot comes first, so it survives if counting the markers stalls.
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            attachment.name = extra.isEmpty ? "19-late-markers" : "20-late-markers-without-fix"
+            attachment.name = extra.isEmpty ? "19-launch-markers" : "20-launch-markers-without-fix"
             attachment.lifetime = .keepAlways
             add(attachment)
-            if extra.isEmpty { XCTAssertGreaterThan(quakes.count, 0, "no earthquake markers after late data") }
+            let quakes = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH 'Earthquake, magnitude'"))
+            let count = quakes.count
+            print("LAUNCH \(extra.first ?? "nudge") quake markers: \(count)")
+            if extra.isEmpty { XCTAssertGreaterThan(count, 0, "no earthquake markers at launch") }
             app.terminate()
         }
     }

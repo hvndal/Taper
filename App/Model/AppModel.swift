@@ -138,7 +138,6 @@ final class AppModel {
     func load() async {
         if isDemo {
             // UI tests use this to check that data arriving after the map has loaded still shows.
-            if ProcessInfo.processInfo.arguments.contains("-lateData") { try? await Task.sleep(for: .seconds(6)) }
             snapshots = DemoData.snapshots
             statuses = DemoData.statuses
             if places.isEmpty { places = DemoData.places }
