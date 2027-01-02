@@ -44,6 +44,26 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertGreaterThan(first.frame.width, 10)
     }
 
+    /// Network data lands after the map has loaded, and nothing moves the camera for it.
+    /// The first launch, without the nudge, is only reported: it shows whether the second proves anything.
+    @MainActor func test20LateMarkersAreDrawn() {
+        for extra in [["-noNudge"], []] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-screen", "earth", "-onboarded", "YES", "-lateData"] + extra + ["-demo"]
+            app.launch()
+            Thread.sleep(forTimeInterval: 16)
+            let quakes = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH 'Earthquake, magnitude'"))
+            print("LATE \(extra.first ?? "nudge") quake markers: \(quakes.count)")
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = extra.isEmpty ? "19-late-markers" : "20-late-markers-without-fix"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            if extra.isEmpty { XCTAssertGreaterThan(quakes.count, 0, "no earthquake markers after late data") }
+            app.terminate()
+        }
+    }
+
     @MainActor
     private func capture(_ screen: String, as name: String, onboarded: Bool = true, pro: Bool = false,
                          settle: TimeInterval = 4, extra: [String] = []) {

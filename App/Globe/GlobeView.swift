@@ -31,8 +31,6 @@ struct GlobeView: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
         map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
-        if Diagnostics.variant == "hybrid" { map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .realistic) }
-        if Diagnostics.variant == "flat" { map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat) }
         map.overrideUserInterfaceStyle = .dark
         map.showsCompass = false
         map.showsScale = false
@@ -69,14 +67,18 @@ struct GlobeView: UIViewRepresentable {
         private var auroraVersion = 0
         private var circleOverlays: [MKCircle] = []
         private var circleVersion = 0
+        private var nudge: Task<Void, Never>?
+        private var hasNudged = false
+        private var nudgesLeft = 0
+        private var hasRendered = false
+        private var nudgeOut = true
+        private var isRegionChanging = false
         /// Strong quakes already seen, so only newly arrived ones get the ring.
         private var seenStrong: Set<String>?
 
         init(_ parent: GlobeView) { self.parent = parent }
 
         func apply(to map: MKMapView) {
-            defer { Diagnostics.describe(map) }
-            Diagnostics.run(map)
             if parent.bottomInset != lastInset {
                 lastInset = parent.bottomInset
                 map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: parent.bottomInset + 4, right: 8)
@@ -153,7 +155,6 @@ struct GlobeView: UIViewRepresentable {
         }
 
         private func syncAnnotations(_ map: MKMapView) {
-            if Diagnostics.variant == "late", map.bounds.width == 0 { return }
             let next = wanted(map)
             var remove: [GlobeAnnotation] = []
             var add: [GlobeAnnotation] = []
@@ -179,7 +180,58 @@ struct GlobeView: UIViewRepresentable {
                 }
             }
             if !remove.isEmpty { map.removeAnnotations(remove) }
-            if !add.isEmpty { map.addAnnotations(add) }
+            if !add.isEmpty {
+                map.addAnnotations(add)
+                // Heat points arrive because the camera just moved. Nudging for them could loop.
+                let hasMarkers = add.contains { pin in
+                    if case .event(let event) = pin.item { return event.source != .firms }
+                    return true
+                }
+                if hasMarkers { scheduleNudge(map) }
+            }
+        }
+
+        /// On the realistic globe MapKit can leave added annotations without views until the camera
+        /// is set again after the map has loaded. A change too small to see makes it create them.
+        ///
+        /// A pending run is never restarted, so a steady stream of additions (replay) cannot postpone it,
+        /// and it waits out pans and fly-tos rather than giving up.
+        private func scheduleNudge(_ map: MKMapView) {
+            // UI tests switch this off to show what happens without it.
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-demo") && arguments.contains("-noNudge") { return }
+            // The map may still be loading at launch, so the first batch is nudged more than once.
+            nudgesLeft = max(nudgesLeft, hasNudged ? 1 : 3)
+            guard nudge == nil else { return }
+            nudge = Task { @MainActor [weak self, weak map] in
+                var wait = 0.5
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(wait))
+                    guard let self, let map else { return }
+                    if self.isRegionChanging || map.bounds.width == 0 {
+                        wait = 0.5
+                        continue
+                    }
+                    guard let camera = map.camera.copy() as? MKMapCamera else { break }
+                    camera.centerCoordinateDistance *= self.nudgeOut ? 1.001 : 1 / 1.001
+                    self.nudgeOut.toggle()
+                    map.setCamera(camera, animated: false)
+                    self.nudgesLeft -= 1
+                    if self.nudgesLeft <= 0 {
+                        self.hasNudged = true
+                        break
+                    }
+                    wait = min(wait * 3, 4)
+                }
+                self?.nudge = nil
+            }
+        }
+
+        /// A slow first load can outlast the early nudges, so one more follows the first full render.
+        func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
+            guard fullyRendered, !hasRendered else { return }
+            hasRendered = true
+            scheduleNudge(mapView)
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
@@ -193,7 +245,6 @@ struct GlobeView: UIViewRepresentable {
                 view.accessibilityLabel = "\(cluster.memberAnnotations.count) events close together. Double tap to zoom in."
                 return view
             }
-            if Diagnostics.variant == "plain", annotation is GlobeAnnotation { return MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: nil) }
             guard let pin = annotation as? GlobeAnnotation,
                   let view = mapView.dequeueReusableAnnotationView(withIdentifier: GlobeMarkerView.reuseID,
                                                                    for: pin) as? GlobeMarkerView
@@ -293,9 +344,12 @@ struct GlobeView: UIViewRepresentable {
 
         // MARK: Region
 
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            isRegionChanging = true
+        }
+
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            if Diagnostics.variant == "late" { syncAnnotations(mapView) }
-            Diagnostics.describe(mapView)
+            isRegionChanging = false
             if !parent.heat.isEmpty { syncAnnotations(mapView) }
             report(mapView)
         }
@@ -427,47 +481,5 @@ struct GlobeView: UIViewRepresentable {
             }
             return MKOverlayRenderer(overlay: overlay)
         }
-    }
-}
-
-/// Temporary: finds out why marker views are missing on CI.
-@MainActor
-enum Diagnostics {
-    static var variant: String { UserDefaults.standard.string(forKey: "diag") ?? "" }
-
-    private static var started = false
-
-    /// "d55" moves the camera 55,000 km out; "dots55" also draws dots where convert() says the annotations are.
-    static func run(_ map: MKMapView) {
-        guard !started, variant.hasPrefix("d") else { return }
-        started = true
-        let digits = Double(variant.filter(\.isNumber)) ?? 14
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            map.setCamera(MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(latitude: 27, longitude: 29),
-                                      fromDistance: digits * 1_000_000, pitch: 0, heading: 0), animated: false)
-            try? await Task.sleep(for: .seconds(4))
-            describe(map)
-            guard variant.hasPrefix("dots") else { return }
-            for annotation in map.annotations {
-                let point = map.convert(annotation.coordinate, toPointTo: map)
-                print("DOT", annotation.title ?? "", point)
-                guard point.x.isFinite, point.y.isFinite, map.bounds.contains(point) else { continue }
-                let dot = UIView(frame: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
-                dot.backgroundColor = .systemRed
-                dot.layer.cornerRadius = 6
-                map.addSubview(dot)
-            }
-        }
-    }
-
-    static func describe(_ map: MKMapView) {
-        guard ProcessInfo.processInfo.arguments.contains("-demo") else { return }
-        let all = map.annotations
-        let views = all.compactMap { map.view(for: $0) }
-        map.accessibilityIdentifier = "all=\(all.count) views=\(views.count) inRect=\(map.annotations(in: map.visibleMapRect).count) "
-            + "size=\(Int(map.bounds.width))x\(Int(map.bounds.height)) distance=\(Int(map.camera.centerCoordinateDistance)) "
-            + "center=\(Int(map.centerCoordinate.latitude)),\(Int(map.centerCoordinate.longitude)) "
-            + "firstView=\(views.first.map { "\(Int($0.frame.midX)),\(Int($0.frame.midY)) \(Int($0.frame.width)) hidden=\($0.isHidden) alpha=\($0.alpha)" } ?? "none")"
     }
 }

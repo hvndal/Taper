@@ -54,7 +54,9 @@ struct PrismApp: App {
         loaded = true
         if let screen { show(screen) }
         // Open facing the strongest recent earthquake rather than empty ocean.
-        if model.lens == .earth, let strongest = model.events.filter({ $0.kind == .quake })
+        // `-lateData` tests markers arriving with no camera move, so this one is skipped there.
+        let movesCamera = !(model.isDemo && ProcessInfo.processInfo.arguments.contains("-lateData"))
+        if movesCamera, model.lens == .earth, let strongest = model.events.filter({ $0.kind == .quake })
             .max(by: { ($0.magnitude ?? 0) < ($1.magnitude ?? 0) }) {
             model.focus = MapFocus(coordinate: strongest.coordinate, distance: GlobeView.worldDistance)
         }
